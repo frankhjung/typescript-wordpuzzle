@@ -30,11 +30,13 @@ GitHub Actions deployment workflow.
   - Responsive layout: single column on mobile (< 768 px), split form and
     results panels on desktop (>= 768 px).
   - Explicit input fields: single-character mandatory letter, 3-to-8 character
-    other letters pool, optional minimum word size (4 to 9, default: 4), and
-    repeat letters toggle (default: true for Spelling Bee mode).
-  - Chip-based results display grouped by descending word length with
-    alphabetically sorted words, featuring bold teal highlighting for the
-    mandatory character within every chip.
+    other letters pool, optional minimum word size (4 to 9, default: 4, using
+    `type="text"` with `inputmode="numeric"`), and repeat letters toggle
+    (default: true for Spelling Bee mode).
+  - Semantic chip-based results display (`<ul class="chips-container"
+role="list">` with `<li>` items and `<h2>`/`<h3>` heading hierarchy) grouped
+    by descending word length with alphabetically sorted words, featuring bold
+    teal highlighting for the mandatory character within every chip.
 - **Unidirectional Architecture (The Elm Architecture):**
   - Pure state model (`WebModel`).
   - Discriminated union of application messages (`WebMsg`).
@@ -44,8 +46,11 @@ GitHub Actions deployment workflow.
 - **Applicative Form Validation:**
   - Non-short-circuiting parameter validation accumulating all violations before
     displaying errors.
-  - Dual visual feedback on validation failure: field-level `aria-invalid` and
-    error styling on input controls plus an aggregated error summary box.
+  - Dual visual feedback on validation failure: field-level `aria-invalid`,
+    `aria-describedby` linkage, and error styling on input controls plus an
+    aggregated error summary box (`tabindex="-1"`, `role="alert"`) that receives
+    keyboard focus on invalid submission, paired with a persistent
+    `role="status"` live-region announcer for solver state transitions.
   - Input sanitisation: lowercase transformation and length truncation on input.
 - **Two-Tier Resilient Dictionary Loading:**
   - Primary path: synchronous preloaded dictionary script (`dictionary.js`)
@@ -217,8 +222,14 @@ and cross-field errors simultaneously without false-positive cascades:
 - Length groups are sorted in descending order: $L_1 > L_2 > \dots > L_k$.
 - Words within each length group are sorted in ascending alphabetical order:
   $w_1 \le w_2 \le \dots \le w_m$.
-- Within every rendered word chip, each occurrence of the mandatory character
-  is rendered inside a `<strong class="char-mandatory">` element.
+- Within every rendered word chip (wrapped inside a `<ul class="chips-container"
+role="list">` list item), each occurrence of the mandatory character is
+  rendered inside a `<strong class="char-mandatory">` element.
+- Results and status headings use `<h2>` with word group titles at `<h3>` to
+  maintain a sequential heading hierarchy under the page `<h1>`.
+
+See [REQ-004][req-004] for the prioritised Modern Web Guidance enhancements
+applied to this interface.
 
 ## 6. Static Asset Organisation and Build Pipeline
 
@@ -340,3 +351,4 @@ Update `README.md` to document the static web application alongside the CLI:
 
 [elm-repo]: https://github.com/frankhjung/elm-wordpuzzle
 [req-001]: REQ-001-wordpuzzle-specification.md
+[req-004]: REQ-004-web-ui-modernisation.md

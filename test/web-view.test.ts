@@ -149,4 +149,167 @@ describe("web UI view and focus preservation", () => {
 
     document.body.removeChild(shell)
   })
+
+  it("links inputs to hints with aria-describedby without aria-label", () => {
+    let currentModel = initialModel
+    const dispatch = (msg: Parameters<typeof update>[1]): void => {
+      currentModel = update(currentModel, msg)
+    }
+
+    const shell = renderApp(currentModel, dispatch)
+
+    const fields = [
+      ["#input-mandatory", "input-mandatory-hint"],
+      ["#input-other-letters", "input-other-letters-hint"],
+      ["#input-size", "input-size-hint"],
+      ["#toggle-repeats", "toggle-repeats-hint"],
+    ] as const
+
+    for (const [selector, hintId] of fields) {
+      const control = shell.querySelector(selector)
+      expect(control).not.toBeNull()
+      expect(control?.getAttribute("aria-describedby")).toBe(hintId)
+      expect(control?.hasAttribute("aria-label")).toBe(false)
+      expect(shell.querySelector(`#${hintId}`)).not.toBeNull()
+    }
+  })
+
+  it("uses text inputmode numeric for size and preserves selection", () => {
+    let currentModel = initialModel
+    const dispatch = (msg: Parameters<typeof update>[1]): void => {
+      currentModel = update(currentModel, msg)
+    }
+
+    const shell = renderApp(currentModel, dispatch)
+    document.body.appendChild(shell)
+
+    const sizeInput = shell.querySelector<HTMLInputElement>("#input-size")
+    expect(sizeInput).not.toBeNull()
+    if (sizeInput === null) return
+
+    expect(sizeInput.type).toBe("text")
+    expect(sizeInput.getAttribute("inputmode")).toBe("numeric")
+
+    sizeInput.focus()
+    sizeInput.value = "7a"
+    sizeInput.setSelectionRange(1, 1)
+    dispatch({ type: "set_size", raw: "7a" })
+    updateAppView(shell, currentModel, dispatch)
+
+    expect(document.activeElement).toBe(sizeInput)
+    expect(sizeInput.value).toBe("7")
+    expect(sizeInput.selectionStart).toBe(1)
+
+    document.body.removeChild(shell)
+  })
+
+  it("preserves results pane and live region while typing in inputs", () => {
+    let currentModel = initialModel
+    const dispatch = (msg: Parameters<typeof update>[1]): void => {
+      currentModel = update(currentModel, msg)
+    }
+
+    const shell = renderApp(currentModel, dispatch)
+    document.body.appendChild(shell)
+
+    dispatch({
+      type: "got_dictionary_content",
+      content: "discover\ndivorce\n",
+    })
+    updateAppView(shell, currentModel, dispatch)
+
+    const resultsContentBefore = shell.querySelector(".results-pane")
+    const announcer = shell.querySelector("#status-announcer")
+    expect(resultsContentBefore).not.toBeNull()
+    expect(announcer?.textContent).toBe("Dictionary ready. Ready to solve.")
+
+    dispatch({ type: "set_mandatory", raw: "c" })
+    updateAppView(shell, currentModel, dispatch)
+
+    expect(shell.querySelector(".results-pane")).toBe(resultsContentBefore)
+    expect(announcer?.textContent).toBe("Dictionary ready. Ready to solve.")
+
+    document.body.removeChild(shell)
+  })
+
+  it("focuses error summary and updates aria-describedby on submit", () => {
+    let currentModel = initialModel
+    const dispatch = (msg: Parameters<typeof update>[1]): void => {
+      currentModel = update(currentModel, msg)
+    }
+
+    const shell = renderApp(currentModel, dispatch)
+    document.body.appendChild(shell)
+
+    dispatch({ type: "got_dictionary_content", content: "discover\n" })
+    updateAppView(shell, currentModel, dispatch)
+
+    dispatch({ type: "submit" })
+    updateAppView(shell, currentModel, dispatch)
+
+    const summary = shell.querySelector<HTMLElement>(
+      "#validation-error-summary",
+    )
+    expect(summary).not.toBeNull()
+    expect(summary?.getAttribute("role")).toBe("alert")
+    expect(summary?.tabIndex).toBe(-1)
+    expect(document.activeElement).toBe(summary)
+
+    const mandInput = shell.querySelector("#input-mandatory")
+    expect(mandInput?.getAttribute("aria-describedby")).toBe(
+      "input-mandatory-hint validation-error-summary",
+    )
+
+    document.body.removeChild(shell)
+  })
+
+  it("renders word chips in a semantic list and updates status", () => {
+    let currentModel = initialModel
+    const dispatch = (msg: Parameters<typeof update>[1]): void => {
+      currentModel = update(currentModel, msg)
+    }
+
+    const shell = renderApp(currentModel, dispatch)
+    dispatch({
+      type: "got_dictionary_content",
+      content: "discover\ndivorce\ndivorces\nsidecar\nvaricose\nviscera\n",
+    })
+    dispatch({ type: "set_mandatory", raw: "c" })
+    dispatch({ type: "set_other_letters", raw: "adevrsoi" })
+    dispatch({ type: "set_size", raw: "7" })
+    dispatch({ type: "toggle_repeats", enabled: false })
+    dispatch({ type: "submit" })
+    updateAppView(shell, currentModel, dispatch)
+
+    const resultsHeading = shell.querySelector("h2.results-count")
+    expect(resultsHeading?.textContent).toBe("Found 6 words")
+
+    const groupHeadings = shell.querySelectorAll("h3.word-group-title")
+    expect(groupHeadings.length).toBeGreaterThan(0)
+
+    const chipLists = shell.querySelectorAll("ul.chips-container[role='list']")
+    expect(chipLists.length).toBe(groupHeadings.length)
+
+    const listChips = shell.querySelectorAll(
+      "ul.chips-container > li .word-chip",
+    )
+    expect(listChips.length).toBe(6)
+
+    const announcer = shell.querySelector("#status-announcer")
+    expect(announcer?.getAttribute("role")).toBe("status")
+    expect(announcer?.textContent).toBe("Found 6 words.")
+  })
+
+  it("renders an accessible progress element while loading dictionary", () => {
+    const loadingModel = {
+      ...initialModel,
+      dictionary: { type: "loading" } as const,
+    }
+    const dispatch = (): void => {}
+
+    const shell = renderApp(loadingModel, dispatch)
+    const progress = shell.querySelector("progress.loading-progress")
+    expect(progress).not.toBeNull()
+    expect(progress?.getAttribute("aria-label")).toBe("Loading dictionary")
+  })
 })

@@ -4,12 +4,122 @@
  */
 
 import { formatValidationError } from "../validation.js"
-import { WebModel, WebMsg } from "./model.js"
+import { DictionaryStatus, SolverOutcome, WebModel, WebMsg } from "./model.js"
 import {
   affectsMandatory,
   affectsOtherLetters,
   affectsSize,
 } from "./validation.js"
+
+interface ResultsSnapshot {
+  readonly dictionary: DictionaryStatus
+  readonly outcome: SolverOutcome
+}
+
+const renderedResultsState = new WeakMap<HTMLElement, ResultsSnapshot>()
+
+const VALIDATION_SUMMARY_ID = "validation-error-summary"
+const STATUS_ANNOUNCER_ID = "status-announcer"
+
+/**
+ * Sets aria-describedby on an input control to link its hint and, when invalid,
+ * the validation error summary.
+ */
+function setInputDescribedBy(
+  input: HTMLInputElement,
+  hintId: string,
+  invalid: boolean,
+): void {
+  const describedBy = invalid ? `${hintId} ${VALIDATION_SUMMARY_ID}` : hintId
+  input.setAttribute("aria-describedby", describedBy)
+}
+
+/**
+ * Updates the solve submit button disabled state and inner content.
+ */
+function updateSubmitButton(
+  submitBtn: HTMLButtonElement,
+  isDictLoading: boolean,
+): void {
+  submitBtn.disabled = isDictLoading
+  if (isDictLoading) {
+    const loadingSpan = document.createElement("span")
+    loadingSpan.className = "btn-loading-content"
+
+    const spinner = document.createElement("span")
+    spinner.className = "spinner"
+    spinner.setAttribute("aria-hidden", "true")
+
+    loadingSpan.appendChild(spinner)
+    loadingSpan.appendChild(document.createTextNode("Loading Dictionary..."))
+    submitBtn.replaceChildren(loadingSpan)
+  } else {
+    submitBtn.replaceChildren(document.createTextNode("Solve Puzzle"))
+  }
+}
+
+/**
+ * Synchronizes a text input control's validation styling, ARIA state, and
+ * text value while preserving active focus and selection range.
+ */
+function syncTextInput(
+  shell: HTMLElement,
+  config: {
+    readonly id: string
+    readonly value: string
+    readonly invalid: boolean
+  },
+): void {
+  const input = shell.querySelector<HTMLInputElement>(`#${config.id}`)
+  if (input === null) {
+    return
+  }
+
+  input.className = config.invalid ? "form-input input-error" : "form-input"
+  input.setAttribute("aria-invalid", config.invalid ? "true" : "false")
+  setInputDescribedBy(input, `${config.id}-hint`, config.invalid)
+
+  if (document.activeElement === input) {
+    if (input.value !== config.value) {
+      const start = input.selectionStart
+      const end = input.selectionEnd
+      input.value = config.value
+      if (start !== null && end !== null) {
+        input.setSelectionRange(start, end)
+      }
+    }
+  } else {
+    input.value = config.value
+  }
+}
+
+/**
+ * Formats a concise status message for the persistent polite live region.
+ */
+function formatStatusAnnouncement(model: WebModel): string {
+  if (model.dictionary.type !== "success") {
+    return ""
+  }
+
+  if (model.outcome.type === "not_solved") {
+    return "Dictionary ready. Ready to solve."
+  }
+
+  if (model.outcome.type === "invalid") {
+    return ""
+  }
+
+  const totalCount = model.outcome.groups.reduce(
+    (acc, g) => acc + g.words.length,
+    0,
+  )
+  if (totalCount === 0) {
+    return "No words found."
+  }
+
+  const wordLabel = totalCount === 1 ? "word" : "words"
+  return `Found ${totalCount} ${wordLabel}.`
+}
 
 /**
  * Creates an accessible form input control group.
@@ -33,17 +143,20 @@ function createField(config: {
   if (config.required) {
     const indicator = document.createElement("span")
     indicator.className = "required-indicator"
+    indicator.setAttribute("aria-hidden", "true")
     indicator.textContent = " *"
     label.appendChild(indicator)
   }
 
+  const hintId = `${config.id}-hint`
   const input = config.inputElement
   input.id = config.id
   input.className = config.invalid ? "form-input input-error" : "form-input"
-  input.setAttribute("aria-label", config.label)
   input.setAttribute("aria-invalid", config.invalid ? "true" : "false")
+  setInputDescribedBy(input, hintId, config.invalid)
 
   const hint = document.createElement("small")
+  hint.id = hintId
   hint.className = "form-hint"
   hint.textContent = config.hint
 
@@ -52,6 +165,30 @@ function createField(config: {
   group.appendChild(hint)
 
   return group
+}
+
+/**
+ * Creates a status card element with a level-2 heading and description.
+ */
+function createStatusCard(
+  variantClass: string,
+  titleText: string,
+  descText: string,
+): HTMLElement {
+  const card = document.createElement("div")
+  card.className = `status-card ${variantClass}`
+
+  const title = document.createElement("h2")
+  title.className = "status-title"
+  title.textContent = titleText
+
+  const desc = document.createElement("p")
+  desc.className = "status-desc"
+  desc.textContent = descText
+
+  card.appendChild(title)
+  card.appendChild(desc)
+  return card
 }
 
 /**
@@ -90,6 +227,10 @@ export function renderWordChip(mandatory: string, word: string): HTMLElement {
 
 /**
  * Renders the puzzle input form pane.
+ *
+ * @param model - Current application state snapshot.
+ * @param dispatch - Message dispatcher to trigger state transitions.
+ * @returns The constructed puzzle form element.
  */
 export function renderForm(
   model: WebModel,
@@ -111,8 +252,6 @@ export function renderForm(
 
   const fieldset = document.createElement("fieldset")
   fieldset.className = "form-fieldset"
-  fieldset.setAttribute("role", "group")
-  fieldset.setAttribute("aria-label", "Puzzle constraints")
 
   const legend = document.createElement("legend")
   legend.className = "visually-hidden"
@@ -131,12 +270,14 @@ export function renderForm(
   mandInput.type = "text"
   mandInput.value = model.form.mandatory
   mandInput.maxLength = 1
+  mandInput.required = true
   mandInput.placeholder = "e.g. c"
   mandInput.autocomplete = "off"
+  mandInput.setAttribute("autocorrect", "off")
   mandInput.setAttribute("autocapitalize", "none")
   mandInput.setAttribute("spellcheck", "false")
   mandInput.setAttribute("inputmode", "text")
-  mandInput.setAttribute("aria-required", "true")
+  mandInput.setAttribute("enterkeyhint", "next")
   mandInput.addEventListener("input", () => {
     dispatch({ type: "set_mandatory", raw: mandInput.value })
   })
@@ -157,12 +298,14 @@ export function renderForm(
   othersInput.type = "text"
   othersInput.value = model.form.otherLetters
   othersInput.maxLength = 8
+  othersInput.required = true
   othersInput.placeholder = "e.g. adevrsoi"
   othersInput.autocomplete = "off"
+  othersInput.setAttribute("autocorrect", "off")
   othersInput.setAttribute("autocapitalize", "none")
   othersInput.setAttribute("spellcheck", "false")
   othersInput.setAttribute("inputmode", "text")
-  othersInput.setAttribute("aria-required", "true")
+  othersInput.setAttribute("enterkeyhint", "next")
   othersInput.addEventListener("input", () => {
     dispatch({ type: "set_other_letters", raw: othersInput.value })
   })
@@ -180,11 +323,12 @@ export function renderForm(
   // Word size input
   const sizeInput = document.createElement("input")
   sizeInput.name = "size"
-  sizeInput.type = "number"
+  sizeInput.type = "text"
   sizeInput.value = model.form.size
-  sizeInput.min = "4"
-  sizeInput.max = "9"
+  sizeInput.maxLength = 2
+  sizeInput.pattern = "[4-9]"
   sizeInput.setAttribute("inputmode", "numeric")
+  sizeInput.setAttribute("enterkeyhint", "go")
   sizeInput.addEventListener("input", () => {
     dispatch({ type: "set_size", raw: sizeInput.value })
   })
@@ -206,6 +350,7 @@ export function renderForm(
   checkboxGroup.className = "form-group-checkbox"
 
   const checkboxLabel = document.createElement("label")
+  checkboxLabel.htmlFor = "toggle-repeats"
   checkboxLabel.className = "checkbox-label"
 
   const checkboxInput = document.createElement("input")
@@ -214,6 +359,7 @@ export function renderForm(
   checkboxInput.type = "checkbox"
   checkboxInput.className = "checkbox-input"
   checkboxInput.checked = model.form.repeats
+  checkboxInput.setAttribute("aria-describedby", "toggle-repeats-hint")
   checkboxInput.addEventListener("change", () => {
     dispatch({ type: "toggle_repeats", enabled: checkboxInput.checked })
   })
@@ -226,6 +372,7 @@ export function renderForm(
   checkboxLabel.appendChild(checkboxText)
 
   const checkboxHint = document.createElement("small")
+  checkboxHint.id = "toggle-repeats-hint"
   checkboxHint.className = "form-hint"
   checkboxHint.textContent =
     "Permits letters to be reused without length limit (e.g. Spelling Bee)."
@@ -240,27 +387,11 @@ export function renderForm(
   const formActions = document.createElement("div")
   formActions.className = "form-actions"
 
-  const isDictLoading = model.dictionary.type === "loading"
-
   const submitBtn = document.createElement("button")
   submitBtn.id = "btn-solve"
   submitBtn.type = "submit"
   submitBtn.className = "btn-primary"
-  submitBtn.disabled = isDictLoading
-
-  if (isDictLoading) {
-    const loadingSpan = document.createElement("span")
-    loadingSpan.className = "btn-loading-content"
-
-    const spinner = document.createElement("span")
-    spinner.className = "spinner"
-
-    loadingSpan.appendChild(spinner)
-    loadingSpan.appendChild(document.createTextNode("Loading Dictionary..."))
-    submitBtn.appendChild(loadingSpan)
-  } else {
-    submitBtn.textContent = "Solve Puzzle"
-  }
+  updateSubmitButton(submitBtn, model.dictionary.type === "loading")
 
   formActions.appendChild(submitBtn)
   form.appendChild(formActions)
@@ -271,6 +402,10 @@ export function renderForm(
 /**
  * Renders the results pane displaying dictionary status, error summaries, or
  * matched word cards.
+ *
+ * @param model - Current application state snapshot.
+ * @param dispatch - Message dispatcher to trigger state transitions.
+ * @returns The constructed results pane container element.
  */
 export function renderResults(
   model: WebModel,
@@ -278,45 +413,28 @@ export function renderResults(
 ): HTMLElement {
   const container = document.createElement("div")
   container.className = "results-pane"
-  container.setAttribute("aria-live", "polite")
 
   if (model.dictionary.type === "not_asked") {
-    const card = document.createElement("div")
-    card.className = "status-card status-empty"
-
-    const title = document.createElement("h3")
-    title.className = "status-title"
-    title.textContent = "Dictionary Ready"
-
-    const desc = document.createElement("p")
-    desc.className = "status-desc"
-    desc.textContent = "Dictionary will load upon initialization."
-
-    card.appendChild(title)
-    card.appendChild(desc)
-    container.appendChild(card)
+    container.appendChild(
+      createStatusCard(
+        "status-empty",
+        "Dictionary Ready",
+        "Dictionary will load upon initialization.",
+      ),
+    )
     return container
   }
 
   if (model.dictionary.type === "loading") {
-    const card = document.createElement("div")
-    card.className = "status-card status-loading"
-
-    const spinner = document.createElement("div")
-    spinner.className = "spinner-large"
-
-    const title = document.createElement("h3")
-    title.className = "status-title"
-    title.textContent = "Loading Dictionary"
-
-    const desc = document.createElement("p")
-    desc.className = "status-desc"
-    desc.textContent =
-      "Downloading and indexing candidate word list in browser..."
-
-    card.appendChild(spinner)
-    card.appendChild(title)
-    card.appendChild(desc)
+    const card = createStatusCard(
+      "status-loading",
+      "Loading Dictionary",
+      "Downloading and indexing candidate word list in browser...",
+    )
+    const progress = document.createElement("progress")
+    progress.className = "loading-progress"
+    progress.setAttribute("aria-label", "Loading dictionary")
+    card.prepend(progress)
     container.appendChild(card)
     return container
   }
@@ -328,12 +446,13 @@ export function renderResults(
 
     const icon = document.createElement("div")
     icon.className = "alert-icon"
+    icon.setAttribute("aria-hidden", "true")
     icon.textContent = "!"
 
     const body = document.createElement("div")
     body.className = "alert-body"
 
-    const title = document.createElement("h3")
+    const title = document.createElement("h2")
     title.className = "alert-title"
     title.textContent = "Dictionary Failed to Load"
 
@@ -362,30 +481,24 @@ export function renderResults(
 
   // Dictionary is ready: render solver outcome
   if (model.outcome.type === "not_solved") {
-    const card = document.createElement("div")
-    card.className = "status-card status-empty"
-
-    const title = document.createElement("h3")
-    title.className = "status-title"
-    title.textContent = "Ready to Solve"
-
-    const desc = document.createElement("p")
-    desc.className = "status-desc"
-    desc.textContent =
-      "Configure mandatory letter and allowed letters, then press Solve."
-
-    card.appendChild(title)
-    card.appendChild(desc)
-    container.appendChild(card)
+    container.appendChild(
+      createStatusCard(
+        "status-empty",
+        "Ready to Solve",
+        "Configure mandatory letter and allowed letters, then press Solve.",
+      ),
+    )
     return container
   }
 
   if (model.outcome.type === "invalid") {
     const alert = document.createElement("div")
+    alert.id = VALIDATION_SUMMARY_ID
     alert.className = "alert alert-error"
+    alert.tabIndex = -1
     alert.setAttribute("role", "alert")
 
-    const title = document.createElement("h3")
+    const title = document.createElement("h2")
     title.className = "alert-title"
     title.textContent = "Validation Errors"
 
@@ -409,20 +522,13 @@ export function renderResults(
   const totalCount = groups.reduce((acc, g) => acc + g.words.length, 0)
 
   if (totalCount === 0) {
-    const card = document.createElement("div")
-    card.className = "status-card status-no-results"
-
-    const title = document.createElement("h3")
-    title.className = "status-title"
-    title.textContent = "No Words Found"
-
-    const desc = document.createElement("p")
-    desc.className = "status-desc"
-    desc.textContent = "No words in dictionary match the specified criteria."
-
-    card.appendChild(title)
-    card.appendChild(desc)
-    container.appendChild(card)
+    container.appendChild(
+      createStatusCard(
+        "status-no-results",
+        "No Words Found",
+        "No words in dictionary match the specified criteria.",
+      ),
+    )
     return container
   }
 
@@ -432,10 +538,11 @@ export function renderResults(
   const header = document.createElement("div")
   header.className = "results-header"
 
-  const countSpan = document.createElement("span")
-  countSpan.className = "results-count"
-  countSpan.textContent = `Found ${totalCount} words`
-  header.appendChild(countSpan)
+  const countHeading = document.createElement("h2")
+  countHeading.className = "results-count"
+  const wordLabel = totalCount === 1 ? "word" : "words"
+  countHeading.textContent = `Found ${totalCount} ${wordLabel}`
+  header.appendChild(countHeading)
   resultsContainer.appendChild(header)
 
   const groupsList = document.createElement("div")
@@ -453,11 +560,14 @@ export function renderResults(
     groupTitle.textContent = `${group.length}-Letter Words (${count})`
     card.appendChild(groupTitle)
 
-    const chipsContainer = document.createElement("div")
+    const chipsContainer = document.createElement("ul")
     chipsContainer.className = "chips-container"
+    chipsContainer.setAttribute("role", "list")
 
     for (const word of group.words) {
-      chipsContainer.appendChild(renderWordChip(mandatoryChar, word))
+      const li = document.createElement("li")
+      li.appendChild(renderWordChip(mandatoryChar, word))
+      chipsContainer.appendChild(li)
     }
 
     card.appendChild(chipsContainer)
@@ -523,6 +633,16 @@ export function renderApp(
   main.appendChild(layout)
   shell.appendChild(main)
 
+  // Persistent status live region
+  const announcer = document.createElement("div")
+  announcer.id = STATUS_ANNOUNCER_ID
+  announcer.className = "visually-hidden"
+  announcer.setAttribute("role", "status")
+  announcer.setAttribute("aria-live", "polite")
+  announcer.setAttribute("aria-atomic", "true")
+  announcer.textContent = formatStatusAnnouncement(model)
+  shell.appendChild(announcer)
+
   // Footer
   const footer = document.createElement("footer")
   footer.className = "app-footer"
@@ -541,6 +661,11 @@ export function renderApp(
 
   footer.appendChild(footerText)
   shell.appendChild(footer)
+
+  renderedResultsState.set(shell, {
+    dictionary: model.dictionary,
+    outcome: model.outcome,
+  })
 
   return shell
 }
@@ -561,96 +686,65 @@ export function updateAppView(
   const activeErrors =
     model.outcome.type === "invalid" ? model.outcome.errors : []
 
-  // Update Mandatory Letter input
-  const mandInput = shell.querySelector<HTMLInputElement>("#input-mandatory")
-  if (mandInput !== null) {
-    const isInvalid = activeErrors.some(affectsMandatory)
-    mandInput.className = isInvalid ? "form-input input-error" : "form-input"
-    mandInput.setAttribute("aria-invalid", isInvalid ? "true" : "false")
-    if (document.activeElement === mandInput) {
-      if (mandInput.value !== model.form.mandatory) {
-        const start = mandInput.selectionStart
-        const end = mandInput.selectionEnd
-        mandInput.value = model.form.mandatory
-        if (start !== null && end !== null) {
-          mandInput.setSelectionRange(start, end)
-        }
-      }
-    } else {
-      mandInput.value = model.form.mandatory
-    }
-  }
+  syncTextInput(shell, {
+    id: "input-mandatory",
+    value: model.form.mandatory,
+    invalid: activeErrors.some(affectsMandatory),
+  })
 
-  // Update Other Letters input
-  const othersInput = shell.querySelector<HTMLInputElement>(
-    "#input-other-letters",
-  )
-  if (othersInput !== null) {
-    const isInvalid = activeErrors.some(affectsOtherLetters)
-    othersInput.className = isInvalid ? "form-input input-error" : "form-input"
-    othersInput.setAttribute("aria-invalid", isInvalid ? "true" : "false")
-    if (document.activeElement === othersInput) {
-      if (othersInput.value !== model.form.otherLetters) {
-        const start = othersInput.selectionStart
-        const end = othersInput.selectionEnd
-        othersInput.value = model.form.otherLetters
-        if (start !== null && end !== null) {
-          othersInput.setSelectionRange(start, end)
-        }
-      }
-    } else {
-      othersInput.value = model.form.otherLetters
-    }
-  }
+  syncTextInput(shell, {
+    id: "input-other-letters",
+    value: model.form.otherLetters,
+    invalid: activeErrors.some(affectsOtherLetters),
+  })
 
-  // Update Word Size input
-  const sizeInput = shell.querySelector<HTMLInputElement>("#input-size")
-  if (sizeInput !== null) {
-    const isInvalid = activeErrors.some(affectsSize)
-    sizeInput.className = isInvalid ? "form-input input-error" : "form-input"
-    sizeInput.setAttribute("aria-invalid", isInvalid ? "true" : "false")
-    if (document.activeElement === sizeInput) {
-      if (sizeInput.value !== model.form.size) {
-        const start = sizeInput.selectionStart
-        const end = sizeInput.selectionEnd
-        sizeInput.value = model.form.size
-        if (start !== null && end !== null) {
-          sizeInput.setSelectionRange(start, end)
-        }
-      }
-    } else {
-      sizeInput.value = model.form.size
-    }
-  }
+  syncTextInput(shell, {
+    id: "input-size",
+    value: model.form.size,
+    invalid: activeErrors.some(affectsSize),
+  })
 
-  // Update Repeats checkbox
   const repeatsInput = shell.querySelector<HTMLInputElement>("#toggle-repeats")
   if (repeatsInput !== null) {
     repeatsInput.checked = model.form.repeats
   }
 
-  // Update Submit button
   const submitBtn = shell.querySelector<HTMLButtonElement>("#btn-solve")
   if (submitBtn !== null) {
-    const isDictLoading = model.dictionary.type === "loading"
-    submitBtn.disabled = isDictLoading
-    submitBtn.replaceChildren()
-    if (isDictLoading) {
-      const loadingSpan = document.createElement("span")
-      loadingSpan.className = "btn-loading-content"
-      const spinner = document.createElement("span")
-      spinner.className = "spinner"
-      loadingSpan.appendChild(spinner)
-      loadingSpan.appendChild(document.createTextNode("Loading Dictionary..."))
-      submitBtn.appendChild(loadingSpan)
-    } else {
-      submitBtn.appendChild(document.createTextNode("Solve Puzzle"))
-    }
+    updateSubmitButton(submitBtn, model.dictionary.type === "loading")
   }
 
-  // Update Results pane
+  const prev = renderedResultsState.get(shell)
+  const resultsChanged =
+    prev === undefined ||
+    prev.dictionary !== model.dictionary ||
+    prev.outcome !== model.outcome
+
+  if (!resultsChanged) {
+    return
+  }
+
   const resultsPane = shell.querySelector<HTMLElement>(".pane-results")
   if (resultsPane !== null) {
     resultsPane.replaceChildren(renderResults(model, dispatch))
+  }
+
+  renderedResultsState.set(shell, {
+    dictionary: model.dictionary,
+    outcome: model.outcome,
+  })
+
+  const announcer = shell.querySelector<HTMLElement>(`#${STATUS_ANNOUNCER_ID}`)
+  if (announcer !== null) {
+    announcer.textContent = formatStatusAnnouncement(model)
+  }
+
+  if (model.outcome.type === "invalid" && resultsPane !== null) {
+    const summary = resultsPane.querySelector<HTMLElement>(
+      `#${VALIDATION_SUMMARY_ID}`,
+    )
+    if (summary !== null) {
+      summary.focus()
+    }
   }
 }

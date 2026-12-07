@@ -34,13 +34,16 @@ export function parseDictionary(content: string): readonly string[] {
   return Object.freeze(result)
 }
 
+const FETCH_TIMEOUT_MS = 15_000
+
 /**
  * Asynchronously loads the candidate word list.
  * Inspects window.WORDPUZZLE_DICTIONARY for instant preloaded content before
  * issuing an HTTP GET request to './dictionary'.
  *
  * @returns Promise resolving to the raw dictionary string content.
- * @throws Error if network fetch fails or returns a non-200 HTTP status.
+ * @throws Error if network fetch fails, times out, or returns a non-200 HTTP
+ *   status.
  */
 export async function loadDictionary(): Promise<string> {
   if (
@@ -51,7 +54,21 @@ export async function loadDictionary(): Promise<string> {
     return window.WORDPUZZLE_DICTIONARY
   }
 
-  const response = await fetch("./dictionary")
+  let response: Response
+  try {
+    response = await fetch("./dictionary", {
+      signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+    })
+  } catch (err: unknown) {
+    if (err instanceof DOMException && err.name === "TimeoutError") {
+      throw new Error(
+        "Dictionary download timed out after 15 seconds. Please retry.",
+        { cause: err },
+      )
+    }
+    throw err
+  }
+
   if (!response.ok) {
     throw new Error(
       `Failed to download dictionary: HTTP ${response.status} ` +

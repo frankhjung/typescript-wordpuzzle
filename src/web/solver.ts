@@ -47,9 +47,7 @@ export function groupWordsByLength(
       const groupWords = buckets.get(len) ?? []
       return Object.freeze({
         length: len,
-        words: Object.freeze(
-          [...groupWords].sort((a, b) => a.localeCompare(b)),
-        ),
+        words: Object.freeze(groupWords.toSorted((a, b) => a.localeCompare(b))),
       })
     }),
   )

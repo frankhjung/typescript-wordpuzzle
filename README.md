@@ -293,6 +293,10 @@ the [Elm word puzzle solver][elm-repo].
   instant, offline execution, with an HTTP `fetch('./dictionary')` fallback.
 - **Zero Framework Runtime:** Driven by a pure functional state machine in
   TypeScript implementing The Elm Architecture (`init`, `update`, `view`).
+- **Accessible & Modern Web Standards:** High-contrast `:focus-visible`
+  outlines, `color-scheme: light dark` and `light-dark()` theming, Forced
+  Colors support, persistent `role="status"` live announcements, and `defer`
+  script loading.
 
 To launch the local web interface preview server:
 
@@ -388,7 +392,8 @@ flowchart TB
 ├── docs/
 │   ├── REQ-001-wordpuzzle-specification.md
 │   ├── REQ-002-pure-cli-action-evaluator.md
-│   └── REQ-003-web-user-interface.md
+│   ├── REQ-003-web-user-interface.md
+│   └── REQ-004-web-ui-modernisation.md
 └── dictionary            # candidate words list (63k words)
 ```
 
@@ -400,6 +405,7 @@ testing invariants, refer to:
 - [REQ-001: Word Puzzle Solver Specification][req-001]
 - [REQ-002: Pure CLI Action Evaluator][req-002]
 - [REQ-003: Web User Interface][req-003]
+- [REQ-004: Web UI Modernisation][req-004]
 - [GLOSSARY.md](GLOSSARY.md)
 
 [elm-repo]: https://github.com/frankhjung/elm-wordpuzzle
@@ -407,4 +413,5 @@ testing invariants, refer to:
 [req-001]: docs/REQ-001-wordpuzzle-specification.md
 [req-002]: docs/REQ-002-pure-cli-action-evaluator.md
 [req-003]: docs/REQ-003-web-user-interface.md
+[req-004]: docs/REQ-004-web-ui-modernisation.md
 [spellements]: https://www.scientificamerican.com/game/spellements/
