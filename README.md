@@ -29,6 +29,9 @@ cd wordpuzzle
 npm ci
 ```
 
+Alternatively, run `make sync` to install exact dependencies via the
+`Makefile`.
+
 ### Basic Usage
 
 Run the solver directly using `tsx` or compile and run via Node.js:
@@ -47,6 +50,9 @@ npx tsx src/cli.ts -s 7 -l mitncao -r
 Using the `Makefile` convenience wrapper:
 
 ```bash
+# Display coloured targets, environment guide, and CLI help
+make help
+
 # Run the default sample puzzle in the CLI
 make run
 
@@ -143,21 +149,23 @@ and avoids mixing business rules with filesystem or terminal concerns.
 Centralised development tasks are orchestrated via the root `Makefile`:
 
 <!-- prettier-ignore -->
-| Target            | Command            | Description                                |
-| :---------------- | :----------------- | :----------------------------------------- |
-| `make default`    | `format lint ...`  | Format, lint, build, and test              |
-| `make help`       | `@awk ...`         | Display available targets and descriptions |
-| `make format`     | `npx prettier ...` | Format all tracked source and config files |
-| `make lint`       | `npx eslint .`     | Run ESLint static analysis                 |
-| `make check`      | `npx tsc --noEmit` | Perform static type checking               |
-| `make test`       | `npx vitest run`   | Execute unit and property tests            |
-| `make parity`     | `npx vitest ...`   | Verify web differential parity against CLI |
-| `make build`      | `npx tsc -p ...`   | Compile TypeScript into `dist/`            |
-| `make serve`      | `python3 ...`      | Serve web app on http://localhost:8080     |
-| `make package`    | `npm pack`         | Package `dist/` into tarball               |
-| `make clean`      | `rm -rf dist/ ...` | Remove build and coverage artefacts        |
-| `make dictionary` | `grep ...`         | Filter 4+ letter words from dict           |
-| `make run`        | `npx tsx ...`      | Execute solver with sample input           |
+| Target            | Command            | Description                                         |
+| :---------------- | :----------------- | :-------------------------------------------------- |
+| `make help`       | `@printf` / `@awk` | Display coloured targets, usage, and CLI help       |
+| `make default`    | `format lint ...`  | Format, lint, check, build, and test                |
+| `make format`     | `npx prettier ...` | Format all tracked source and config files          |
+| `make lint`       | `npx eslint .`     | Run ESLint static analysis                          |
+| `make check`      | `npx tsc --noEmit` | Perform static type checking                        |
+| `make test`       | `npx vitest run`   | Execute unit and property tests                     |
+| `make parity`     | `npx vitest ...`   | Verify web differential parity against CLI          |
+| `make build`      | `npx tsc -p ...`   | Compile TypeScript and bundle web app into `dist/`  |
+| `make run`        | `npx tsx ...`      | Execute solver with sample input                    |
+| `make serve`      | `python3 ...`      | Serve web app on `http://localhost:8080`            |
+| `make package`    | `npm pack`         | Package `dist/` into tarball                        |
+| `make sync`       | `npm ci`           | Install exact dependencies from `package-lock.json` |
+| `make update`     | `npm outdated ...` | List outdated packages and update dependencies      |
+| `make clean`      | `rm -rf dist ...`  | Remove build and coverage artefacts                 |
+| `make dictionary` | `grep ...`         | Filter 4+ letter words from `/usr/share/dict/words` |
 
 ## Packaging and Distribution
 
@@ -385,7 +393,7 @@ flowchart TB
 │   ├── web-solver.test.ts # in-memory grouping and solver tests
 │   ├── web-validation.test.ts # web form validation tests
 │   └── web-view.test.ts  # DOM view and focus preservation tests
-├── Makefile              # task automation (run, serve, build, test)
+├── Makefile              # task automation (help, sync, update, build, test)
 ├── package.json          # scripts and dependencies
 ├── README.md             # project overview and usage guide
 ├── GLOSSARY.md           # domain vocabulary and definitions

@@ -29,7 +29,7 @@ jobs:
           cache: "npm"
 
       - name: Install dependencies
-        run: npm ci
+        run: make sync
 
       - name: Verify code formatting
         run: npx prettier --check .
@@ -48,6 +48,9 @@ jobs:
 
       - name: Smoke test CLI invocation - example
         run: npx tsx src/cli.ts -s 7 -l cadevrsoi
+
+      - name: Smoke test Makefile help
+        run: make help
 
       - name: Compile production distribution
         run: npm run build
