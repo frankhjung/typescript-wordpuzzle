@@ -32,7 +32,7 @@ GitHub Actions deployment workflow.
   - Explicit input fields: single-character mandatory letter, 3-to-8 character
     other letters pool, optional minimum word size (4 to 9, default: 4, using
     `type="text"` with `inputmode="numeric"`), and repeat letters toggle
-    (default: true for Spelling Bee mode).
+    (default: true for repeats mode).
   - Semantic chip-based results display (`<ul class="chips-container"
 role="list">` with `<li>` items and `<h2>`/`<h3>` heading hierarchy) grouped
     by descending word length with alphabetically sorted words, featuring bold

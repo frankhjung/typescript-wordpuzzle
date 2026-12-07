@@ -37,6 +37,7 @@ stylesheet, browser runtime, TypeScript compiler target, and DOM test suite:
 - `test/web-view.test.ts`
 - `docs/REQ-003-web-user-interface.md` (updated in place to reflect the updated
   DOM structure and `#input-size` input type)
+- `README.md`
 
 ### 2.2 Non-Goals
 

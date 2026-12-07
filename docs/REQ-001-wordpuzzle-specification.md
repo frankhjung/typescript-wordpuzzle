@@ -321,7 +321,7 @@ The root `Makefile` orchestrates development using defensive GNU Make idioms:
 
 - `help`: Self-documenting target descriptions (`make help`).
 - `format`: Format source and test files using Prettier
-  (`npx prettier --write "src/**/*.ts" "test/**/*.ts" "*.json"`).
+  (`npx prettier --write .`).
 - `lint`: Run ESLint static analysis (`npx eslint .`).
 - `check`: Type-check without code emission (`npx tsc --noEmit`).
 - `build`: Compile TypeScript distribution (`npx tsc -p tsconfig.build.json`).
@@ -329,11 +329,11 @@ The root `Makefile` orchestrates development using defensive GNU Make idioms:
 - `clean`: Remove build outputs and package artefacts
   (`dist/`, `coverage/`, `*.tgz`).
 - `dictionary`: Generate filtered 4+ letter words from `/usr/share/dict/words`.
-- `run`: Execute solver with sample input (`cadevrsoi`).
+- `run`: Execute solver with sample input (`-s 4 -r -l eloixbk`).
 
 ### 9.2 GitHub Actions Pipeline
 
-A GitHub Actions workflow (`.github/workflows/build.yml`) runs on push and PR:
+A GitHub Actions workflow (`.github/workflows/pages.yml`) runs on push and PR:
 
 1. Installs Node.js 22 and packages via `npm ci`.
 2. Verifies formatting (`npx prettier --check .`).

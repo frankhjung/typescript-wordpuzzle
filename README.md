@@ -40,7 +40,7 @@ npx tsx src/cli.ts --help
 # Solve a 9-letter puzzle (letters: cadevrsoi, mandatory: c, min size: 7)
 npx tsx src/cli.ts -s 7 -l cadevrsoi
 
-# Solve in Spelling Bee mode with letter repetitions allowed
+# Solve in repeats mode with letter repetitions allowed
 npx tsx src/cli.ts -s 7 -l mitncao -r
 ```
 
